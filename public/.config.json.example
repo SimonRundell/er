@@ -3,7 +3,7 @@
     "strapline": "This could be your parish",
     "credits": "created by Simon Rundell for CodeMonkey Ltd 2025 - All rights reserved",
     "api": "http://localhost",
-    "dateFormat": "dd/MM/YYYY",
+    "dateFormat": "DD/MM/YYYY",
     "logo": "codemonkey.svg",
     "churchName": "S. Elsewhere's, Plymouth",
     "url": "https://localhost:5173",

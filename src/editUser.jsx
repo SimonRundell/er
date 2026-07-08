@@ -40,7 +40,7 @@ function EditUser({ config, currentUser, setSendErrorMessage, setSendSuccessMess
         }
 
         const hashedPassword = password1 !== "" ? CryptoJS.MD5(password1).toString() : password;
-        console.log("Password:", password1, "Hashed Password:", hashedPassword);
+        //console.log("Password:", password1, "Hashed Password:", hashedPassword);
 
         const jsonData = {
             email: email,
@@ -52,25 +52,25 @@ function EditUser({ config, currentUser, setSendErrorMessage, setSendSuccessMess
         if (goodToGo) {
             
         
-        console.log("JSONData:", jsonData);
+        //console.log("JSONData:", jsonData);
         setLoading(true);
 
         try {
             const response = await axios.post(config.api + "/updateUser.php", jsonData);
             const data = response.data;
-            console.log("Response:", data);
+            //console.log("Response:", data);
 
             if (data.status_code === 200) {
                 setSendSuccessMessage(data.message);
                 setcurrentUser(jsonData);
-                console.log("User updated successfully");
+                //console.log("User updated successfully");
             } else {
-                console.log("Update failed");
+                //console.log("Update failed");
                 setSendErrorMessage(data.message);
             }
         } catch (error) {
-            console.error("Error:", error);
-            alert("Network error. Please try again.");
+            //console.error("Error:", error);
+            setSendErrorMessage("Network error. Please try again.");
         } finally {
             setLoading(false);
         }

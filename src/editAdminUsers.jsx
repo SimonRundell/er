@@ -49,7 +49,7 @@ function EditAdminUsers({config, setShowAdmin, setSendErrorMessage, setSendSucce
                         'Content-Type': 'application/json',
                     },
                 });
-                console.log('Delete Response:', response.data);
+                //console.log('Delete Response:', response.data);
                 if (response.status === 200) {
                     setSendSuccessMessage(response.data.message); // Use only the message field for success message
                     setUsers((prevUsers) => Array.isArray(prevUsers) ? prevUsers.filter((user) => user.id !== userId) : []);
@@ -78,7 +78,7 @@ function EditAdminUsers({config, setShowAdmin, setSendErrorMessage, setSendSucce
                             'Content-Type': 'application/json',
                         },
                     });
-                    console.log('Make Admin Response:', response.data);
+                    //console.log('Make Admin Response:', response.data);
                     if (response.status === 200) {
                         setSendSuccessMessage(response.data.message); // Use only the message field for success message
                         setRefreshUsers(true); // Trigger a refresh of the user list
@@ -124,7 +124,7 @@ function EditAdminUsers({config, setShowAdmin, setSendErrorMessage, setSendSucce
                     'Content-Type': 'application/json',
                 },
             });
-            console.log('Add User Response:', response.data);
+            //console.log('Add User Response:', response.data);
             if (response.status === 200) {
                 setSendSuccessMessage("User created - now send them an email with their login details.");
                 setShowAddUser(false);

@@ -7,7 +7,7 @@ function SelectTitle({ config, memberTitle, setMemberTitle, setSendErrorMessage 
 
     const handleTitleSelect = (title) => {
         setMemberTitle(title);
-        console.log("Selected title:", title);
+        //console.log("Selected title:", title);
     };
 
     return (

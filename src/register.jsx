@@ -26,7 +26,7 @@ function Register({ config, setShowRegister, setSendErrorMessage, setSendSuccess
                             userName: userName 
  };
 
-        console.log("JSONData:", jsonData);
+        //console.log("JSONData:", jsonData);
         const response = await axios.post(config.api + '/insertUser.php', jsonData);
         const data = response.data;
         setSendSuccessMessage(data.message);

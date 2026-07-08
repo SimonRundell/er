@@ -18,7 +18,7 @@ const Login = ({ config, setUserDetails, setSendErrorMessage, setSendSuccessMess
     const hashedPassword = CryptoJS.MD5(password).toString();
     const JSONData = { email: email, passwordHash: hashedPassword };
 
-    console.log("JSONData:", JSONData);
+    //console.log("JSONData:", JSONData);
 
     try {
       const response = await axios.post(config.api + '/getLogin.php', JSONData, {
@@ -28,29 +28,29 @@ const Login = ({ config, setUserDetails, setSendErrorMessage, setSendSuccessMess
       });
 
       const data = response.data;
-      console.log('Response:', data);
+      //console.log('Response:', data);
 
       // Handle the response data here
       if (data.status_code === 200) {
         const user = JSON.parse(data.message)[0]; // Parse the JSON string and get the first user object
         if (user) {
           setUserDetails(user);
-          console.log('Login successful');
+          //console.log('Login successful');
           setIsLoading(false);
         } else {
-          console.log('User not found');
+          //console.log('User not found');
           setFailedLogin(true);
           setIsLoading(false);
         }
       } else {
         // Login failed
-        console.log('Login failed');
+        //console.log('Login failed');
         setFailedLogin(true);
         setIsLoading(false);
       }
     } catch (error) {
       console.error('Error:', error);
-      alert("Network error. Please try again.");
+      setSendErrorMessage("Network error. Please try again.");
       setIsLoading(false);
       setFailedLogin(true);
     }

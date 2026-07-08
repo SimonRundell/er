@@ -1,31 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import './App.css';
-import { Input, Switch } from 'antd';
-import DatePicker from 'react-datepicker';
-import 'react-datepicker/dist/react-datepicker.css';
+import { Input, Switch, Modal, DatePicker } from 'antd';
+import dayjs from 'dayjs';
+import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { CheckOutlined, CloseOutlined, UpOutlined, DownOutlined } from '@ant-design/icons';
 import SelectTitle from './SelectTitle';
-import moment from 'moment';
-import { format } from 'date-fns';
+import { differenceInYears } from 'date-fns';
+
+dayjs.extend(customParseFormat);
+
+// Derives the Under 18 / Over 70 toggles from a date of birth, so they
+// always reflect the member's current age rather than being set by hand.
+const getAgeFlags = (dobString) => {
+    if (!dobString) return {};
+    const age = differenceInYears(new Date(), new Date(dobString));
+    return {
+        under18: age < 18,
+        over70: age >= 70,
+    };
+};
+
+const DEFAULT_FILTERS = {
+    er: false,
+    pcc: false,
+    resident: false,
+    nonResident: false,
+    over70: false,
+    under18: false,
+};
 
 function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessage }) {
     const [data, setData] = useState(null);
-    const [error, setError] = useState(null);
     const [loading, setLoading] = useState(true);
     const [showEditUser, setShowEditUser] = useState(false);
-    const [showPCCEnd, setShowPCCEnd] = useState(false);
     const [editItem, setEditItem] = useState({});
     const [reLoadData, setReLoadData] = useState(false);
-    const [justER, setJustER] = useState(false);
-    const [justPCC, setJustPCC] = useState(false);
-    const [justResident, setJustResident] = useState(false);
-    const [justNonResident, setJustNonResident] = useState(false);
-    const [justUnder18, setJustUnder18] = useState(false);
-    const [justOver70, setJustOver70] = useState(false);
+    const [filters, setFilters] = useState(DEFAULT_FILTERS);
     const [searchText, setSearchText] = useState('');
     const [showData, setShowData] = useState(true);
-    const [sortConfig, setSortConfig] = useState({ key: null, direction: null });
+    const [sortConfig, setSortConfig] = useState({ key: 'lastName', direction: 'ascending' });
 
     useEffect(() => {
         const fetchData = async () => {
@@ -37,7 +51,7 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                         'Content-Type': 'application/json',
                     },
                 });
-                console.log("Response:", response.data);
+                //console.log("Response:", response.data);
                 if (response.data.status_code !== 200) {
                     setSendErrorMessage("Failed to fetch ER data");
                     return;
@@ -55,9 +69,45 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
         fetchData();
     }, [config.api, reLoadData]);
 
+    // All filters, search and sorting are derived from the raw fetched data,
+    // so they compose freely instead of clobbering one another.
+    const displayedData = useMemo(() => {
+        if (!data) return [];
+
+        let result = data;
+
+        if (filters.er) result = result.filter((item) => item.er === 1);
+        if (filters.pcc) result = result.filter((item) => item.pcc === 1);
+        if (filters.resident) result = result.filter((item) => item.resident === 1);
+        if (filters.nonResident) result = result.filter((item) => item.resident === 0 || item.resident === null);
+        if (filters.over70) result = result.filter((item) => item.over70 === 1);
+        if (filters.under18) result = result.filter((item) => item.under18 === 1);
+
+        if (searchText) {
+            result = result.filter(
+                (item) =>
+                    (item.firstName && item.firstName.toLowerCase().includes(searchText)) ||
+                    (item.lastName && item.lastName.toLowerCase().includes(searchText))
+            );
+        }
+
+        if (sortConfig.key) {
+            result = [...result].sort((a, b) => {
+                if (a[sortConfig.key] < b[sortConfig.key]) {
+                    return sortConfig.direction === 'ascending' ? -1 : 1;
+                }
+                if (a[sortConfig.key] > b[sortConfig.key]) {
+                    return sortConfig.direction === 'ascending' ? 1 : -1;
+                }
+                return 0;
+            });
+        }
+
+        return result;
+    }, [data, filters, searchText, sortConfig]);
+
     const handleEditLine = (item) => {
-        console.log("Edit line clicked:", item);
-        setEditItem({ ...item }); // Clone the selected item into editItem
+        setEditItem({ ...item, ...getAgeFlags(item.dateofBirth) }); // Clone the selected item into editItem, syncing age toggles
         setShowData(false);
         setShowEditUser(true);
     };
@@ -69,63 +119,18 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
         }));
     };
 
-    const handleJustER = (checked) => {
-        setJustER(checked);
-        if (checked) {
-            setData((prevData) => prevData.filter((item) => item.er === 1));
-        } else {
-            setReLoadData(!reLoadData); // Reload data to reset the filter
-        }
+    const handleFilterChange = (key) => (checked) => {
+        setFilters((prev) => ({ ...prev, [key]: checked }));
     };
 
-    const handleJustPCC = (checked) => {
-        setJustPCC(checked);
-        if (checked) {
-            setData((prevData) => prevData.filter((item) => item.pcc === 1));
-        } else {
-            setReLoadData(!reLoadData); // Reload data to reset the filter
-        }
-    };
-
-    const handleJustResident = (checked) => {
-        setJustResident(checked);
-        if (checked) {
-            setData((prevData) => prevData.filter((item) => item.resident === 1));
-        } else {
-            setReLoadData(!reLoadData); // Reload data to reset the filter
-        }
-    };
-
-    const handleJustNonResident = (checked) => {
-        setJustNonResident(checked);
-        if (checked) {
-            setData((prevData) => prevData.filter((item) => item.resident === 0 || item.resident === null));
-        } else {
-            setReLoadData(!reLoadData); // Reload data to reset the filter
-        }
-    };
-
-    const handleJustOver70 = (checked) => {
-        setJustOver70(checked);
-        if (checked) {
-            setData((prevData) => prevData.filter((item) => item.over70 === 1));
-        } else {
-            setReLoadData(!reLoadData); // Reload data to reset the filter
-        }
-    };
-
-    const handleJustUnder18 = (checked) => {
-        setJustUnder18(checked);
-        if (checked) {
-            setData((prevData) => prevData.filter((item) => item.under18=== 1));
-        } else {
-            setReLoadData(!reLoadData); // Reload data to reset the filter
-        }
+    const clearFilters = () => {
+        setFilters(DEFAULT_FILTERS);
+        setSearchText('');
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        console.log("Submitting:", editItem);
+        //console.log("Submitting:", editItem);
 
         try {
             const response = await axios.post(config.api + '/updateER.php', editItem, {
@@ -133,12 +138,9 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                     'Content-Type': 'application/json',
                 },
             });
-            console.log('Response:', response.data);
+            //console.log('Response:', response.data);
             if (response.data.status_code === 200) {
                 setSendSuccessMessage("Member details updated successfully");
-                setShowEditUser(false);
-                setShowData(true);
-                setLoading(true);
                 setReLoadData(!reLoadData); // Refresh the data after update
             } else {
                 setSendErrorMessage("Failed to update member details");
@@ -152,6 +154,38 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
             setShowData(true);
             setEditItem({});
         }
+    };
+
+    const handleDelete = () => {
+        Modal.confirm({
+            title: 'Confirm Deletion',
+            content: `Are you sure you want to permanently remove ${editItem.firstName || ''} ${editItem.lastName || ''} from the Electoral Roll? This action cannot be undone.`,
+            okText: 'Yes, Delete',
+            okButtonProps: { danger: true },
+            cancelText: 'Cancel',
+            zIndex: 10001, // must sit above the custom .modal overlay (z-index: 10000)
+            onOk: async () => {
+                try {
+                    const response = await axios.post(config.api + '/deleteER.php', { id: editItem.id }, {
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                    });
+                    if (response.data.status_code === 200) {
+                        setSendSuccessMessage(response.data.message);
+                        setShowEditUser(false);
+                        setShowData(true);
+                        setEditItem({});
+                        setReLoadData(!reLoadData);
+                    } else {
+                        setSendErrorMessage("Failed to delete member");
+                    }
+                } catch (error) {
+                    console.error('Error deleting member:', error);
+                    setSendErrorMessage("Network error. Please try again.");
+                }
+            },
+        });
     };
 
     const handleResident = (checked) => {
@@ -176,7 +210,6 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
 
     const handlePCC = (checked) => {
         setEditItem((prev) => ({ ...prev, pcc: checked }));
-        setShowPCCEnd(checked);
         setSendSuccessMessage(checked ? "Marked as member of the PCC" : "Not a member of the PCC");
     };
 
@@ -192,32 +225,20 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
 
     const onChangePCCEnd = (e) => {
         const selectedYear = e.target.value; // Get the selected value from the dropdown
-        console.log("PCC End: ", selectedYear);
         setEditItem((prev) => ({ ...prev, pccEnd: selectedYear })); // Update the state with the selected year
     };
 
     const handleDateChange = (field, date) => {
-        console.log(`${field}:`, date);
+        const value = date ? date.format('YYYY-MM-DD') : null; // Send as 'YYYY-MM-DD' to the backend
         setEditItem((prev) => ({
             ...prev,
-            [field]: date ? format(date, 'yyyy-MM-dd') : null, // Send as 'YYYY-MM-DD' to the backend
+            [field]: value,
+            ...(field === 'dateofBirth' ? getAgeFlags(value) : {}),
         }));
     };
 
     const handleSearch = (e) => {
-        const value = e.target.value.toLowerCase();
-        setSearchText(value);
-        if (value) {
-            setData((prevData) =>
-                prevData.filter(
-                    (item) =>
-                        (item.firstName && item.firstName.toLowerCase().includes(value)) ||
-                        (item.lastName && item.lastName.toLowerCase().includes(value))
-                )
-            );
-        } else {
-            setReLoadData(!reLoadData); // Reload data to reset the filter
-        }
+        setSearchText(e.target.value.toLowerCase());
     };
 
     const handleSort = (key) => {
@@ -226,19 +247,6 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
             direction = 'descending';
         }
         setSortConfig({ key, direction });
-
-        setData((prevData) => {
-            const sortedData = [...prevData].sort((a, b) => {
-                if (a[key] < b[key]) {
-                    return direction === 'ascending' ? -1 : 1;
-                }
-                if (a[key] > b[key]) {
-                    return direction === 'ascending' ? 1 : -1;
-                }
-                return 0;
-            });
-            return sortedData;
-        });
     };
 
     const addMember = () => {
@@ -259,70 +267,103 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
 
             {data && showData && (
                 <div className="data-container">
-                    <h2>Electoral Roll</h2>
-                    
-                    <div className="filter-container">
-                    <button onClick={addMember} style={{width: '100px'}}>Add</button>
-                    <div>Just ER: <Switch
-                                        checked={justER || false}
-                                        onChange={handleJustER}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                    /></div>
-                    <div>Just PCC: <Switch
-                                        checked={justPCC || false}
-                                        onChange={handleJustPCC}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                    /></div>
-                    <div>Just Resident: <Switch
-                                        checked={justResident || false}
-                                        onChange={handleJustResident}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                    /></div>
-                    <div>Just Non-Resident: <Switch
-                                        checked={justNonResident || false}
-                                        onChange={handleJustNonResident}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                    /></div>
-                    <div>Just Over 70s: <Switch
-                                        checked={justOver70 || false}
-                                        onChange={handleJustOver70}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                    /></div>
-                    <div>Just Under 18s: <Switch
-                                        checked={justUnder18 || false}
-                                        onChange={handleJustUnder18}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                    /></div>
-                    </div>
-                    <div className="two-inputs">
-                    <div>Search: <Input size="small" 
-                                        onChange={handleSearch} 
-                                        allowClear 
-                                        placeholder="first or last name"
-                                        className="data-input" />
-                       
-                    </div>
-                    <div><button className="top-gap button-small" onClick={() => window.print()}>
-                            <span role="img" aria-label="print" style={{ fontSize: '20px' }}>🖨️</span>
-                        </button></div>
+                    <div className="er-toolbar">
+                        <h2>Electoral Roll</h2>
+                        <div className="er-toolbar-actions">
+                            <button onClick={addMember}>Add Member</button>
+                            <button className="button-small" onClick={() => window.print()} title="Print">
+                                <span role="img" aria-label="print" style={{ fontSize: '18px' }}>🖨️</span>
+                            </button>
                         </div>
+                    </div>
+
+                    <div className="er-controls">
+                        <Input
+                            size="small"
+                            value={searchText}
+                            onChange={handleSearch}
+                            allowClear
+                            placeholder="Search first or last name"
+                            className="data-input"
+                        />
+
+                        <div className="filter-container">
+                            <label className="filter-toggle">
+                                <Switch
+                                    size="small"
+                                    checked={filters.er}
+                                    onChange={handleFilterChange('er')}
+                                    checkedChildren={<CheckOutlined />}
+                                    unCheckedChildren={<CloseOutlined />}
+                                />
+                                <span>On ER</span>
+                            </label>
+                            <label className="filter-toggle">
+                                <Switch
+                                    size="small"
+                                    checked={filters.pcc}
+                                    onChange={handleFilterChange('pcc')}
+                                    checkedChildren={<CheckOutlined />}
+                                    unCheckedChildren={<CloseOutlined />}
+                                />
+                                <span>PCC</span>
+                            </label>
+                            <label className="filter-toggle">
+                                <Switch
+                                    size="small"
+                                    checked={filters.resident}
+                                    onChange={handleFilterChange('resident')}
+                                    checkedChildren={<CheckOutlined />}
+                                    unCheckedChildren={<CloseOutlined />}
+                                />
+                                <span>Resident</span>
+                            </label>
+                            <label className="filter-toggle">
+                                <Switch
+                                    size="small"
+                                    checked={filters.nonResident}
+                                    onChange={handleFilterChange('nonResident')}
+                                    checkedChildren={<CheckOutlined />}
+                                    unCheckedChildren={<CloseOutlined />}
+                                />
+                                <span>Non-Resident</span>
+                            </label>
+                            <label className="filter-toggle">
+                                <Switch
+                                    size="small"
+                                    checked={filters.over70}
+                                    onChange={handleFilterChange('over70')}
+                                    checkedChildren={<CheckOutlined />}
+                                    unCheckedChildren={<CloseOutlined />}
+                                />
+                                <span>Over 70s</span>
+                            </label>
+                            <label className="filter-toggle">
+                                <Switch
+                                    size="small"
+                                    checked={filters.under18}
+                                    onChange={handleFilterChange('under18')}
+                                    checkedChildren={<CheckOutlined />}
+                                    unCheckedChildren={<CloseOutlined />}
+                                />
+                                <span>Under 18s</span>
+                            </label>
+                            <button className="button-small clear-filters" onClick={clearFilters}>Clear</button>
+                        </div>
+                    </div>
+
+                    <p className="small result-count">{displayedData.length} of {data.length} members shown</p>
+
                     <table>
                         <thead>
                             <tr>
                                 <th>ID</th>
                                 <th>On ER</th>
-                                <th>First Name<br />
-                                <span className="v-small">&nbsp;</span>
+                                <th onClick={() => handleSort('firstName')} style={{ cursor: 'pointer' }}>
+                                    First Name {sortConfig.key === 'firstName' && (sortConfig.direction === 'ascending' ? <UpOutlined /> : <DownOutlined />)}
                                 </th>
                                 <th onClick={() => handleSort('lastName')} style={{ cursor: 'pointer' }}>
                                     Last Name {sortConfig.key === 'lastName' && (sortConfig.direction === 'ascending' ? <UpOutlined /> : <DownOutlined />)}
-                                    <span className="v-small">({sortConfig.direction || 'unsorted'})</span>
                                 </th>
                                 <th>Email</th>
                                 <th>Phone</th>
@@ -332,8 +373,8 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                             </tr>
                         </thead>
                         <tbody>
-                            {data.map((item, index) => (
-                                <tr key={index} onClick={() => handleEditLine(item)}>
+                            {displayedData.map((item) => (
+                                <tr key={item.id} onClick={() => handleEditLine(item)}>
                                     <td>{item.id}</td>
                                     <td>{item.er ? <CheckOutlined /> : null}</td>
                                     <td>{item.firstName}</td>
@@ -353,7 +394,7 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
             )}
 
             {showEditUser && (
-                <div className="modal">
+                <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) closeEditUser(); }}>
                     <div className="modal-content">
                         <h2>Edit</h2>
                         <form onSubmit={handleSubmit}>
@@ -366,7 +407,7 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                                         setMemberTitle={(title) => handleEditChange('title', title)}
                                         setSendErrorMessage={setSendErrorMessage}
                                         setSendSuccessMessage={setSendSuccessMessage}
-                                    />  
+                                    />
                                     <input
                                         type="text"
                                         value={editItem.firstName || ''}
@@ -383,21 +424,26 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                                 </div>
                             </div>
                             <div className="form-group">
-                            <div className="two-inputs">
-                            <label>Date of Birth</label>
-                                <div className="date-picker">
-                                     <DatePicker
-                                        selected={editItem.dateofBirth ? new Date(editItem.dateofBirth) : null}
-                                        onChange={(date) => handleDateChange('dateofBirth', date)}
-                                        dateFormat={config.dateFormat} // Display as 'DD/MM/YYYY'
-                                        placeholderText="Select Date of Birth"
-                                        className="dob"
-                                    />
-                                </div>
-                                </div>
-                                <div className="form-group">
                                 <div className="two-inputs">
-                                    <label>Under 18&nbsp;</label>
+                                    <label>Date of Birth</label>
+                                    <div
+                                        className="date-picker more-space"
+                                        onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                                    >
+                                        <DatePicker
+                                            value={editItem.dateofBirth ? dayjs(editItem.dateofBirth) : null}
+                                            onChange={(date) => handleDateChange('dateofBirth', date)}
+                                            format={config.dateFormat}
+                                            placeholder="Select Date of Birth"
+                                            className="dob"
+                                            allowClear
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="form-group">
+                                <div className="two-inputs">
+                                    <label>Under 18</label>
                                     <Switch
                                         className="switch"
                                         checked={editItem.under18 || false}
@@ -405,7 +451,7 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                                         checkedChildren={<CheckOutlined />}
                                         unCheckedChildren={<CloseOutlined />}
                                     />
-                                    <label>Over 70&nbsp;</label>
+                                    <label>Over 70</label>
                                     <Switch
                                         className="switch"
                                         checked={editItem.over70 || false}
@@ -414,8 +460,6 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                                         unCheckedChildren={<CloseOutlined />}
                                     />
                                 </div>
-                                
-                            </div>
                             </div>
                             <div className="form-group">
                                 <div className="admin-switch">
@@ -432,12 +476,12 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                                         value={editItem.address2 || ''}
                                         onChange={(e) => handleEditChange('address2', e.target.value)}
                                         placeholder=""
-                                    /> 
+                                    />
                                     <input
                                         type="text"
                                         value={editItem.address3 || ''}
                                         onChange={(e) => handleEditChange('address3', e.target.value)}
-                                        placeholder=""  
+                                        placeholder=""
                                     />
                                     <input
                                         type="text"
@@ -447,52 +491,62 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                                     />
                                 </div>
                                 <div className="switches-container">
-                                <label className='biglabel'>Resident</label>
-                                    <Switch
-                                        className="switch"
-                                        checked={editItem.resident || false}
-                                        onChange={handleResident}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                    />
-                                    <label className='biglabel'>Electoral Roll</label>
-                                    <Switch
-                                        className="switch"
-                                        checked={editItem.er || false}
-                                        onChange={handleER}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                    />
-                                <label className='biglabel'>Communicant</label>
-                                    <Switch
-                                        className="switch"
-                                        checked={editItem.communicant || false}
-                                        onChange={handleCommunicant}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                />
-                                <label className='biglabel'>GDPR Consent</label>
-                                    <Switch
-                                        className="switch"
-                                        checked={editItem.gdpr || false}
-                                        onChange={handleGDPR}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                />
-                                <label className='biglabel'>PCC Member</label>
-                                    <Switch
-                                        className="switch"
-                                        checked={editItem.pcc || false}
-                                        onChange={handlePCC}
-                                        checkedChildren={<CheckOutlined />}
-                                        unCheckedChildren={<CloseOutlined />}
-                                    />
-                                    {editItem.pcc && (
-                                        <>
+                                    <div className="toggle-row">
+                                        <label className='biglabel'>Resident</label>
+                                        <Switch
+                                            className="switch"
+                                            checked={editItem.resident || false}
+                                            onChange={handleResident}
+                                            checkedChildren={<CheckOutlined />}
+                                            unCheckedChildren={<CloseOutlined />}
+                                        />
+                                    </div>
+                                    <div className="toggle-row">
+                                        <label className='biglabel'>Electoral Roll</label>
+                                        <Switch
+                                            className="switch"
+                                            checked={editItem.er || false}
+                                            onChange={handleER}
+                                            checkedChildren={<CheckOutlined />}
+                                            unCheckedChildren={<CloseOutlined />}
+                                        />
+                                    </div>
+                                    <div className="toggle-row">
+                                        <label className='biglabel'>Communicant</label>
+                                        <Switch
+                                            className="switch"
+                                            checked={editItem.communicant || false}
+                                            onChange={handleCommunicant}
+                                            checkedChildren={<CheckOutlined />}
+                                            unCheckedChildren={<CloseOutlined />}
+                                        />
+                                    </div>
+                                    <div className="toggle-row">
+                                        <label className='biglabel'>GDPR Consent</label>
+                                        <Switch
+                                            className="switch"
+                                            checked={editItem.gdpr || false}
+                                            onChange={handleGDPR}
+                                            checkedChildren={<CheckOutlined />}
+                                            unCheckedChildren={<CloseOutlined />}
+                                        />
+                                    </div>
+                                    <div className="toggle-row">
+                                        <label className='biglabel'>PCC Member</label>
+                                        <Switch
+                                            className="switch"
+                                            checked={editItem.pcc || false}
+                                            onChange={handlePCC}
+                                            checkedChildren={<CheckOutlined />}
+                                            unCheckedChildren={<CloseOutlined />}
+                                        />
+                                    </div>
+                                    {!!editItem.pcc && (
+                                        <div className="toggle-row">
                                             <label className='biglabel'>PCC End Date</label>
-                                            <select 
-                                                onChange={onChangePCCEnd} 
-                                                value={editItem.pccEnd || ''} 
+                                            <select
+                                                onChange={onChangePCCEnd}
+                                                value={editItem.pccEnd || ''}
                                             >
                                             <option key={2025} value={2025}>2025</option>
                                             <option key={2026} value={2026}>2026</option>
@@ -508,7 +562,7 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                                             <option key={2036} value={2036}>2036</option>
                                             <option key={2037} value={2037}>2037</option>
                                             </select>
-                                        </>
+                                        </div>
                                     )}
                                 </div>
                             </div>
@@ -541,13 +595,20 @@ function ShowER({ config, currentUser, setSendErrorMessage, setSendSuccessMessag
                                         onChange={(e) => handleEditChange('mobile', e.target.value)}
                                         placeholder="Mobile Phone"
                                     />
-                                
+
                             </div>
                             </div>
-                            <button type="submit">Update</button>
-                            <button type="button" className="left-gap" onClick={closeEditUser}>
-                                Cancel
-                            </button>
+                            <div className="modal-actions">
+                                <button type="submit">Update</button>
+                                <button type="button" className="left-gap" onClick={closeEditUser}>
+                                    Cancel
+                                </button>
+                                {editItem.id && (
+                                    <button type="button" className="left-gap danger-button" onClick={handleDelete}>
+                                        Delete
+                                    </button>
+                                )}
+                            </div>
                         </form>
                     </div>
                 </div>

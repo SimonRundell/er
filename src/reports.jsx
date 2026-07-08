@@ -20,7 +20,7 @@ function Reports({config, setSendErrorMessage}) {
                         'Content-Type': 'application/json',
                     },
                 });
-                console.log("Response:", response.data);
+                //console.log("Response:", response.data);
                 if (response.data.status_code !== 200) {
                     setSendErrorMessage("Failed to fetch report data");
                     return;

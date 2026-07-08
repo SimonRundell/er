@@ -25,7 +25,7 @@ function App() {
     axios.get('/.config.json')
       .then(response => {
         setConfig(response.data);
-        console.log('Config:', response.data);
+        // console.log('Config:', response.data);
         setSendSuccessMessage("Config fetched successfully");
       })
       .catch(error => {
@@ -60,7 +60,9 @@ function App() {
     { !config && <div className="spinner"></div> }
     { config && !currentUser && (
       <div className="App">
-        <Login config={config} setUserDetails={setCurrentUser} />
+        <Login config={config} setUserDetails={setCurrentUser}
+               setSendErrorMessage={setSendErrorMessage}
+               setSendSuccessMessage={setSendSuccessMessage} />
       </div>
       )}
     { currentUser && (

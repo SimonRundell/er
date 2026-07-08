@@ -30,6 +30,7 @@ api/composer.json
 api/composer.lock
 api/.env
 api/.config.json
+api/server.log
 
 public/.config.json
 public/holynativitymixenden.svg
@@ -39,9 +40,5 @@ publicity
 
 eslint.config.js
 upload.ps1
-
-data/standrewsjarromstreet
-data/db_template.sql
-
 
 dist
